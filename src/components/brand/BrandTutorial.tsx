@@ -47,7 +47,7 @@ const steps = [
   {
     icon: "📦",
     title: "How to add inventory",
-    desc: "Click Add product, enter the name, category and price then upload a photo. Save the product then click Add variation to add each size and colour with its quantity. Once all products are added click Upload all to Square.",
+    desc: "Click Add product, enter the name, category and price, then upload a photo or paste a photo URL. A photo is required before saving. Save the product then click Add variation to add each size and colour with its quantity. Once all products are added click Upload all to Square.",
     tip: "Every size and colour combination needs its own variation entry.",
   },
   {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { brandUploadFolder, uploadToCloudinary } from "@/lib/cloudinary";
 import { formatCurrency } from "@/lib/events";
+import { hasProductPhoto } from "@/lib/product-photo";
 import LoadingView from "@/components/LoadingView";
 import PageSkeleton from "@/components/shared/PageSkeleton";
 
@@ -160,6 +161,7 @@ function BrandInventoryContent({
   });
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [photoError, setPhotoError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -226,6 +228,7 @@ function BrandInventoryContent({
 
   const handlePhotoSelect = (file: File) => {
     setSelectedFile(file);
+    setPhotoError("");
     const reader = new FileReader();
     reader.onload = (e) => setPhotoPreview(e.target?.result as string);
     reader.readAsDataURL(file);
@@ -255,6 +258,10 @@ function BrandInventoryContent({
   };
 
   const addProduct = async () => {
+    if (!hasProductPhoto(selectedFile, newProduct.photo_url)) {
+      setPhotoError("Please upload a product photo or enter a photo URL before saving.");
+      return;
+    }
     const price = Number(newProduct.base_price);
     if (
       !newProduct.name.trim() ||
@@ -268,7 +275,7 @@ function BrandInventoryContent({
     const folder = selectedFile ? productFolder() : null;
     if (selectedFile && !folder) return;
     await runAction("Save product", async () => {
-      let photoUrl = newProduct.photo_url;
+      let photoUrl = newProduct.photo_url.trim();
       if (selectedFile && folder) {
         photoUrl = await uploadPhoto(selectedFile, folder);
       }
@@ -283,7 +290,7 @@ function BrandInventoryContent({
             name: newProduct.name,
             category: newProduct.category,
             base_price: price,
-            photo_url: photoUrl || null,
+            photo_url: photoUrl,
           })
           .select()
           .single();
@@ -298,6 +305,7 @@ function BrandInventoryContent({
         });
         setPhotoPreview(null);
         setSelectedFile(null);
+        setPhotoError("");
         setAddingProduct(false);
       } catch (error) {
         if (!selectedFile) throw error;
@@ -874,7 +882,7 @@ function BrandInventoryContent({
                   marginBottom: "6px",
                 }}
               >
-                PRODUCT PHOTO
+                PRODUCT PHOTO *
               </div>
               <div
                 style={{
@@ -907,6 +915,9 @@ function BrandInventoryContent({
                     id="product-photo-upload"
                     type="file"
                     accept="image/*"
+                    aria-label="Upload product photo"
+                    aria-invalid={!!photoError}
+                    aria-describedby={photoError ? "product-photo-error" : undefined}
                     style={{ display: "none" }}
                     onChange={(e) =>
                       e.target.files?.[0] &&
@@ -949,6 +960,9 @@ function BrandInventoryContent({
                   </div>
                   <input
                     placeholder="https://..."
+                    aria-label="Product photo URL"
+                    aria-invalid={!!photoError}
+                    aria-describedby={photoError ? "product-photo-error" : undefined}
                     value={newProduct.photo_url}
                     onChange={(e) => {
                       setNewProduct({
@@ -959,6 +973,7 @@ function BrandInventoryContent({
                         setSelectedFile(null);
                         setPhotoPreview(null);
                       }
+                      if (e.target.value.trim()) setPhotoError("");
                     }}
                     style={inp({
                       width: "100%",
@@ -967,6 +982,11 @@ function BrandInventoryContent({
                   />
                 </div>
               </div>
+              {photoError && (
+                <p id="product-photo-error" role="alert" style={{ color: "#c0392b", fontSize: "0.8rem", marginTop: "8px" }}>
+                  {photoError}
+                </p>
+              )}
             </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -990,6 +1010,7 @@ function BrandInventoryContent({
                   setAddingProduct(false);
                   setPhotoPreview(null);
                   setSelectedFile(null);
+                  setPhotoError("");
                 }}
                 style={{
                   padding: "8px 16px",
