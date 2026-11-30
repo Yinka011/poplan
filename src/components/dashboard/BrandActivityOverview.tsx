@@ -84,7 +84,10 @@ export default function BrandActivityOverview({
         if (fetchError) throw fetchError;
         if (!active) return;
 
-        setPaymentEnabled(resolveProfileFeatures(featuresRes.data?.default_features).payment_tracker);
+        setPaymentEnabled(
+          resolveProfileFeatures(featuresRes.data?.default_features)
+            .payment_tracker,
+        );
         setBrands(
           (brandsRes.data || []).map((b) => ({
             ...b,
@@ -388,7 +391,7 @@ export default function BrandActivityOverview({
                   >
                     <td style={{ padding: "8px 8px" }}>
                       <Link
-                        href={`/organizer/events/${eventSlug}/brands/${encodeURIComponent(brand.name)}`}
+                        href={`/organizer/events/${eventSlug}/brands/${brand.id}`}
                         style={{
                           color: "#1B3A2D",
                           textDecoration: "none",

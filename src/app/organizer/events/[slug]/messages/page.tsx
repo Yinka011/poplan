@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import MessagesSkeleton from "./MessagesSkeleton";
 import { formatEventName } from "@/lib/events";
+import { sendBrandMessageEmail } from "@/lib/email";
 
 type Message = {
   id: number;
@@ -162,9 +163,17 @@ export default function MessagesPage() {
         .single();
       if (error) throw error;
       if (!data) throw new Error("The sent message was not returned.");
-      if (currentSlug.current !== request.slug) return;
-      setMessages((prev) => [...prev, data]);
-      setReply((prev) => ({ ...prev, [brandEmail]: "" }));
+      if (currentSlug.current === request.slug) {
+        setMessages((prev) => [...prev, data]);
+        setReply((prev) => ({ ...prev, [brandEmail]: "" }));
+      }
+      const notified = await sendBrandMessageEmail({
+        recipientEmail: brandEmail,
+        eventName: eventDisplayName,
+      });
+      if (!notified) {
+        alert("Your message was sent, but the brand's email notification could not be sent.");
+      }
     } catch (error) {
       console.error("Failed to send message:", error);
       if (currentSlug.current === request.slug)

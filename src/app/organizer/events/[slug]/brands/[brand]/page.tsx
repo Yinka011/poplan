@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { listBrandFiles, type BrandFile } from "@/lib/cloudinary";
 import { formatCurrency, formatEventName } from "@/lib/events";
+import { sendBrandMessageEmail } from "@/lib/email";
 import LoadingView from "@/components/LoadingView";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -241,7 +242,7 @@ function BrandPage({ slug, brandSlug }: { slug: string; brandSlug: string }) {
           .select("*")
           .eq("event", formatEventName(slug))
           .eq("organizer_email", orgEmail)
-          .ilike("name", brandSlug)
+          .eq("id", brandSlug)
           .maybeSingle();
         if (brandError) throw brandError;
         if (!brandData) {
@@ -376,14 +377,12 @@ function BrandPage({ slug, brandSlug }: { slug: string; brandSlug: string }) {
             .single();
           if (error) throw error;
         } else {
-          const { error } = await supabase
-            .from("file_approvals")
-            .insert({
-              brand_email: brand.email,
-              event: formatEventName(slug),
-              file_name: fileName,
-              status,
-            });
+          const { error } = await supabase.from("file_approvals").insert({
+            brand_email: brand.email,
+            event: formatEventName(slug),
+            file_name: fileName,
+            status,
+          });
           if (error) throw error;
         }
         setApprovals((prev) => [
@@ -697,6 +696,15 @@ function BrandPage({ slug, brandSlug }: { slug: string; brandSlug: string }) {
         if (!data) throw new Error("Sent message was not returned.");
         setMessages((prev) => [...prev, data]);
         setNewMessage("");
+        const notified = await sendBrandMessageEmail({
+          recipientEmail: brand.email,
+          eventName,
+        });
+        if (!notified) {
+          alert(
+            "Your message was sent, but the brand's email notification could not be sent.",
+          );
+        }
       },
     );
   };

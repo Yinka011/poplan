@@ -58,3 +58,30 @@ export function emailTemplate({
     </html>
   `;
 }
+
+export async function sendBrandMessageEmail({
+  recipientEmail,
+  eventName,
+}: {
+  recipientEmail: string;
+  eventName: string;
+}) {
+  const safeEventName = eventName.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]!);
+  const result = await sendEmail({
+    to: recipientEmail,
+    subject: "New message from your organizer",
+    html: emailTemplate({
+      title: "New message from your organizer",
+      message: `You have a new message about ${safeEventName}. Sign in to read and reply.`,
+      buttonText: "View your messages",
+      buttonUrl: "https://nalpop.com/brand",
+    }),
+  });
+  return result?.success === true;
+}
