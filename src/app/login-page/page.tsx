@@ -1,18 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-
-async function organizerDestination(userId: string, userEmail: string | undefined) {
-  if (!userEmail) throw new Error("The signed-in user has no email address.");
-  const [roleRes, profileRes] = await Promise.all([
-    supabase.from("user_roles").select("role").eq("user_email", userEmail).maybeSingle(),
-    supabase.from("profiles").select("id").eq("id", userId).maybeSingle(),
-  ]);
-  if (roleRes.error) throw roleRes.error;
-  if (profileRes.error) throw profileRes.error;
-  if (!roleRes.data || !profileRes.data) return "/onboarding";
-  return roleRes.data.role === "brand_organizer" ? "/brand-organizer" : "/organizer/events";
-}
+import { clearRejectedOrganizerSession, getOrganizerDestination } from "@/lib/organizer-login";
 
 export default function LoginPage() {
   const [mode, setMode] = useState<
@@ -58,7 +47,14 @@ export default function LoginPage() {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!user) throw new Error("No signed-in user.");
-      window.location.href = await organizerDestination(user.id, user.email);
+      const destination = await getOrganizerDestination(user.id);
+      if (destination) {
+        window.location.href = destination;
+      } else if (user.user_metadata?.invited_as === "organizer") {
+        window.location.href = "/onboarding";
+      } else {
+        setError("This account does not have organizer access. Please use brand login.");
+      }
     } catch (error) {
       console.error("Could not check account setup:", error);
       setError("Could not check your account. Please try again.");
@@ -80,12 +76,26 @@ export default function LoginPage() {
       return;
     }
     try {
-      window.location.href = await organizerDestination(authData.user.id, authData.user.email);
+      const destination = await getOrganizerDestination(authData.user.id);
+      if (destination) {
+        window.location.href = destination;
+        return;
+      }
+      await clearRejectedOrganizerSession();
+      setError("This account does not have organizer access. Please use brand login or your organizer invitation.");
     } catch (error) {
-      console.error("Could not check account setup:", error);
-      setError("Could not check your account. Please try again.");
-      setLoading(false);
+      console.error("Could not check organizer access:", error);
+      try {
+        await clearRejectedOrganizerSession();
+      } catch (signOutError) {
+        console.error("Could not clear the organizer login session:", signOutError);
+        setError("Could not verify organizer access or sign out. Please sign out and try again.");
+        setLoading(false);
+        return;
+      }
+      setError("Could not verify organizer access. Please try again.");
     }
+    setLoading(false);
   };
 
   const handleBrandLogin = async (e: React.FormEvent) => {

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { clearRejectedOrganizerSession, getOrganizerDestination } from "@/lib/organizer-login";
 import Link from "next/link";
 import { Loader2Icon } from "lucide-react";
 
@@ -27,35 +28,27 @@ export default function LoginPage() {
       setLoading(false);
       return;
     }
-    const { data: roleData, error: roleError } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_email", authData.user.email)
-      .maybeSingle();
-    if (roleError) {
-      console.error("Could not load user role:", roleError);
-      setError("Could not check your account. Please try again.");
-      setLoading(false);
-      return;
+    try {
+      const destination = await getOrganizerDestination(authData.user.id);
+      if (destination) {
+        window.location.href = destination;
+        return;
+      }
+      await clearRejectedOrganizerSession();
+      setError("This account does not have organizer access. Please use brand login or your organizer invitation.");
+    } catch (error) {
+      console.error("Could not check organizer access:", error);
+      try {
+        await clearRejectedOrganizerSession();
+      } catch (signOutError) {
+        console.error("Could not clear the organizer login session:", signOutError);
+        setError("Could not verify organizer access or sign out. Please sign out and try again.");
+        setLoading(false);
+        return;
+      }
+      setError("Could not verify organizer access. Please try again.");
     }
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("id", authData.user.id)
-      .maybeSingle();
-    if (profileError) {
-      console.error("Could not load user profile:", profileError);
-      setError("Could not check your profile. Please try again.");
-      setLoading(false);
-      return;
-    }
-    if (!roleData || !profile) {
-      window.location.href = "/onboarding";
-    } else if (roleData.role === "brand_organizer") {
-      window.location.href = "/brand-organizer";
-    } else {
-      window.location.href = "/organizer/events";
-    }
+    setLoading(false);
   };
 
   const handleBrandLogin = async (e: React.FormEvent) => {

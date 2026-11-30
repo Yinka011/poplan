@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { organizerDestination } from "@/lib/organizer-role";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -176,27 +177,24 @@ export default function Onboarding() {
             .limit(1),
           supabase
             .from("profiles")
-            .select("id, name")
+            .select("id, name, organizer_mode")
             .eq("id", user.id)
             .maybeSingle(),
         ]);
-        if (rolesRes.error) throw rolesRes.error;
         if (profileRes.error) throw profileRes.error;
         if (!active) return;
+        const destination = organizerDestination(profileRes.data?.organizer_mode);
+        if (destination) {
+          router.push(destination);
+          return;
+        }
+        if (rolesRes.error) throw rolesRes.error;
         const role = rolesRes.data?.[0]?.role;
         if (
           role === "organizer" ||
           role === "brand_organizer" ||
           role === "planner"
         ) {
-          if (profileRes.data) {
-            router.push(
-              role === "brand_organizer"
-                ? "/brand-organizer"
-                : "/organizer/events",
-            );
-            return;
-          }
           setSelected(role);
         }
         if (profileRes.data?.name) setName(profileRes.data.name);
