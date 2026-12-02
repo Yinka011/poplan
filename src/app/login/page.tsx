@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { clearRejectedOrganizerSession, getOrganizerDestination } from "@/lib/organizer-login";
+import { clearRejectedLoginSession, getOrganizerDestination } from "@/lib/organizer-login";
+import { getBrandDestination } from "@/lib/brand-login";
 import Link from "next/link";
 import { Loader2Icon } from "lucide-react";
 
@@ -34,12 +35,12 @@ export default function LoginPage() {
         window.location.href = destination;
         return;
       }
-      await clearRejectedOrganizerSession();
+      await clearRejectedLoginSession();
       setError("This account does not have organizer access. Please use brand login or your organizer invitation.");
     } catch (error) {
       console.error("Could not check organizer access:", error);
       try {
-        await clearRejectedOrganizerSession();
+        await clearRejectedLoginSession();
       } catch (signOutError) {
         console.error("Could not clear the organizer login session:", signOutError);
         setError("Could not verify organizer access or sign out. Please sign out and try again.");
@@ -55,7 +56,7 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     setError("");
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data: authData, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -64,24 +65,28 @@ export default function LoginPage() {
       setLoading(false);
       return;
     }
-    const { data: ownEvents } = await supabase
-      .from("events")
-      .select("id")
-      .eq("organizer_email", email)
-      .limit(1);
-    const { data: soloEvents } = await supabase
-      .from("brand_solo_events")
-      .select("id")
-      .eq("brand_email", email)
-      .limit(1);
-    if (
-      (ownEvents && ownEvents.length > 0) ||
-      (soloEvents && soloEvents.length > 0)
-    ) {
-      window.location.href = "/brand-hub";
-    } else {
-      window.location.href = "/brand";
+    try {
+      if (!authData.user.email) throw new Error("The signed-in user has no email address.");
+      const destination = await getBrandDestination(supabase, authData.user.email);
+      if (destination) {
+        window.location.href = destination;
+        return;
+      }
+      await clearRejectedLoginSession();
+      setError("This account does not have brand access. Please use organizer login or contact your event organizer.");
+    } catch (error) {
+      console.error("Could not check brand access:", error);
+      try {
+        await clearRejectedLoginSession();
+      } catch (signOutError) {
+        console.error("Could not clear the brand login session:", signOutError);
+        setError("Could not verify brand access or sign out. Please sign out and try again.");
+        setLoading(false);
+        return;
+      }
+      setError("Could not verify brand access. Please try again.");
     }
+    setLoading(false);
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {

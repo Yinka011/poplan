@@ -11,7 +11,7 @@ export async function getOrganizerDestination(userId: string) {
   return organizerDestination(profile?.organizer_mode);
 }
 
-export async function clearRejectedOrganizerSession() {
+export async function clearRejectedLoginSession() {
   const { error } = await supabase.auth.signOut({ scope: "local" });
   if (error) throw error;
 }
