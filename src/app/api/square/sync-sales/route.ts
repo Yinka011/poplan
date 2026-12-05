@@ -306,6 +306,7 @@ export async function POST(request: Request) {
         brand_email: email,
         brand_name: data.name,
         total_revenue: netSales,
+        total_tax: Math.round(tax * 100) / 100,
         commission_rate: 20,
         commission_amount: Math.round(commissionAmount * 100) / 100,
         payout_amount: Math.round(payoutAmount * 100) / 100,

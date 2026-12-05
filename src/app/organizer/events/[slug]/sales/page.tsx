@@ -27,6 +27,7 @@ type BrandPayout = {
   brand_email: string;
   brand_name: string;
   total_revenue: number;
+  total_tax?: number;
   commission_rate: number;
   square_processing_rate: number | null;
   commission_amount: number;
@@ -44,6 +45,7 @@ type BrandSale = {
   quantity_sold: number;
   unit_price: number;
   total_revenue: number;
+  total_tax?: number;
   sale_date: string;
 };
 
@@ -359,6 +361,7 @@ export default function SalesPage() {
       Number(payout.total_revenue),
       commissionRate,
       processingRate,
+      Number(payout.total_tax ?? 0),
     );
     savingPayoutRef.current = true;
     setSavingPayout(brandEmail);
