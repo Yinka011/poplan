@@ -20,12 +20,14 @@ type SquareLineItem = {
   base_price_money?: SquareMoney;
   gross_sales_money?: SquareMoney;
   total_money?: SquareMoney;
+  total_tax_money?: SquareMoney;
 };
 type SquareOrder = {
   id: string;
   created_at?: string;
   state?: string;
   total_money?: SquareMoney;
+  total_tax_money?: SquareMoney;
   total_tax_money?: SquareMoney;
   line_items?: SquareLineItem[];
 };
@@ -234,10 +236,8 @@ export async function POST(request: Request) {
         ? parts.slice(1).join(" — ").trim() || itemName
         : itemName;
 
-      if (orderTotalMoney > 0 && orderTotalTax > 0) {
-        const lineShare = totalRevenue / orderTotalMoney;
-        brandTaxMap[brandEmail] = (brandTaxMap[brandEmail] || 0) + (orderTotalTax * lineShare);
-      }
+      const lineItemTax = Number(lineItem.total_tax_money?.amount || 0) / 100;
+      brandTaxMap[brandEmail] = (brandTaxMap[brandEmail] || 0) + lineItemTax;
 
       const normalizedProduct = productName.trim().toLowerCase();
       const { data: existing, error: existingError } = await supabase
