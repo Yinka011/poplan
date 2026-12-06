@@ -28,7 +28,6 @@ type SquareOrder = {
   state?: string;
   total_money?: SquareMoney;
   total_tax_money?: SquareMoney;
-  total_tax_money?: SquareMoney;
   line_items?: SquareLineItem[];
 };
 
