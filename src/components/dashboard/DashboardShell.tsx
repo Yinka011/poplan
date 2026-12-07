@@ -394,6 +394,19 @@ export function DashboardShell({
               All events
             </Link>
             <Link
+              href="/organizer/past-events"
+              style={{
+                fontSize: "0.8rem",
+                color: "#d4c87a",
+                textDecoration: "none",
+                display: "block",
+                marginBottom: "6px",
+              }}
+              onClick={() => setOpen(false)}
+            >
+              Past events
+            </Link>
+            <Link
               href="/brand"
               style={{ fontSize: "0.8rem", color: "#d4c87a66", textDecoration: "none" }}
             >

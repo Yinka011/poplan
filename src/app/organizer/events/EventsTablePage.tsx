@@ -41,7 +41,7 @@ function TableSkeleton() {
   );
 }
 
-export default function EventsTablePage({ kind }: { kind: "mine" | "planning" }) {
+export default function EventsTablePage({ kind, showArchived = false }: { kind: "mine" | "planning"; showArchived?: boolean }) {
   const [events, setEvents] = useState<MyEvent[]>([]);
   const [plannerEvents, setPlannerEvents] = useState<PlannerEvent[]>([]);
   const [email, setEmail] = useState("");
@@ -140,10 +140,27 @@ export default function EventsTablePage({ kind }: { kind: "mine" | "planning" })
     });
   };
 
+  const toggleArchive = async (event: MyEvent) => {
+    const newArchived = !event.archived;
+    const label = newArchived ? "Archive" : "Unarchive";
+    if (!confirm(`${label} "${event.name}"?`)) return;
+    await runAction(`archive-${event.id}`, `Could not ${label.toLowerCase()} event. Please try again.`, async () => {
+      const { error: updateError } = await supabase.from("events")
+        .update({ archived: newArchived })
+        .eq("id", event.id)
+        .eq("organizer_email", email)
+        .select("id").single();
+      if (updateError) throw updateError;
+      setEvents(previous => previous.map(item => item.id === event.id ? { ...item, archived: newArchived } : item));
+    });
+  };
+
+  const visibleEvents = isMine ? events.filter(e => showArchived ? !!e.archived : !e.archived) : [];
+
   return (
     <DashboardShell hideSideNav>
       <Link href="/organizer/events" className="mb-4 inline-block text-sm text-[#4a5a52]">← Back to events</Link>
-      <h1 className="mb-5 text-2xl font-normal text-[#1B3A2D]">{isMine ? "My events" : "Events I am planning"}</h1>
+      <h1 className="mb-5 text-2xl font-normal text-[#1B3A2D]">{isMine ? (showArchived ? "Past events" : "My events") : "Events I am planning"}</h1>
       <LoadingView loading={loading} error={error} onRetry={() => { void load(); }} customLoader={<TableSkeleton />}>
         {action && <div role="status" className="mb-3 text-sm text-[#4a5a52]">{action.startsWith("invite-") ? "Sending invitation..." : "Saving changes..."}</div>}
         <div className="overflow-x-auto rounded-xl border border-[#e4ebe6] bg-white">
@@ -158,7 +175,7 @@ export default function EventsTablePage({ kind }: { kind: "mine" | "planning" })
               </tr>
             </thead>
             <tbody>
-              {isMine ? events.map(event => (
+              {isMine ? visibleEvents.map(event => (
                 <tr key={event.id} className="border-b border-[#f0f4f1] last:border-0">
                   <td className={cellClass}><Link className="font-medium underline" href={`/organizer/events/${event.slug}`}>{event.name}</Link>{event.year && <div className="text-xs text-[#4a5a52]">{event.year}</div>}</td>
                   <td className={cellClass}>{event.city}</td>
@@ -172,12 +189,19 @@ export default function EventsTablePage({ kind }: { kind: "mine" | "planning" })
                     ) : (
                       <div className="flex items-center gap-2">
                         <span>{event.dates_label || "TBD"}</span>
-                        <button className={buttonClass} disabled={action !== null} onClick={() => { setEditingId(event.id); setDates(event.dates_label || ""); }} aria-label={`Edit dates for ${event.name}`}>Edit</button>
+                        {!showArchived && <button className={buttonClass} disabled={action !== null} onClick={() => { setEditingId(event.id); setDates(event.dates_label || ""); }} aria-label={`Edit dates for ${event.name}`}>Edit</button>}
                       </div>
                     )}
                   </td>
-                  <td className={cellClass}>{event.status}{event.archived ? " · Archived" : ""}</td>
-                  <td className={cellClass}><Link className="text-[#4a5a52] underline" href={`/organizer/events/${event.slug}`}>View dashboard →</Link></td>
+                  <td className={cellClass}>{event.status}</td>
+                  <td className={cellClass}>
+                    <div className="flex flex-wrap gap-2">
+                      <Link className="text-[#4a5a52] underline self-center" href={`/organizer/events/${event.slug}`}>View →</Link>
+                      <button className={buttonClass} disabled={action !== null} onClick={() => toggleArchive(event)}>
+                        {action === `archive-${event.id}` ? "Saving..." : (event.archived ? "Unarchive" : "Archive")}
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               )) : plannerEvents.map(event => (
                 <tr key={event.id} className="border-b border-[#f0f4f1] last:border-0">

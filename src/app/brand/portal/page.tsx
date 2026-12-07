@@ -163,7 +163,21 @@ export default function BrandPortal() {
     | "shipments"
     | "profile"
     | "faq"
+    | "analysis"
   >("home");
+  const [analysisData, setAnalysisData] = useState<
+    {
+      event: string;
+      eventLabel: string;
+      revenue: number;
+      payout: number;
+      feeOwed: number;
+      shippingCost: number;
+      netProfit: number;
+      roi: number | null;
+    }[]
+  >([]);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileData, setProfileData] = useState({
     instagram: "",
@@ -682,6 +696,56 @@ export default function BrandPortal() {
     });
   };
 
+  const loadAnalysis = async () => {
+    if (!brandEmail || availableBrands.length === 0) return;
+    setAnalysisLoading(true);
+    try {
+      const events = [...new Set(availableBrands.map((b) => b.event))];
+      const rows: typeof analysisData = [];
+      for (const evt of events) {
+        const [payoutRes, invoiceRes] = await Promise.all([
+          supabase
+            .from("event_payouts")
+            .select("total_revenue, payout_amount")
+            .eq("brand_email", brandEmail)
+            .eq("event", evt)
+            .maybeSingle(),
+          supabase
+            .from("brand_shipment_invoices")
+            .select("amount")
+            .eq("brand_email", brandEmail)
+            .eq("event", evt),
+        ]);
+        const brandRecord = availableBrands.find((b) => b.event === evt);
+        const revenue = Number(payoutRes.data?.total_revenue ?? 0);
+        const payout = Number(payoutRes.data?.payout_amount ?? 0);
+        const feeOwed = Number(brandRecord?.fee_owed ?? 0);
+        const shippingCost = (invoiceRes.data ?? []).reduce(
+          (sum, inv) => sum + Number(inv.amount ?? 0),
+          0,
+        );
+        const netProfit = payout - feeOwed - shippingCost;
+        const totalCost = feeOwed + shippingCost;
+        const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : null;
+        rows.push({
+          event: evt,
+          eventLabel: prettifyEventLabel(evt),
+          revenue,
+          payout,
+          feeOwed,
+          shippingCost,
+          netProfit,
+          roi,
+        });
+      }
+      setAnalysisData(rows);
+    } catch (error) {
+      console.error("Could not load analysis:", error);
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
+
   const isCompleted = (deadlineId: number) =>
     tasks.find((t) => t.deadline_id === deadlineId)?.completed || false;
 
@@ -842,6 +906,7 @@ export default function BrandPortal() {
     { key: "sales", label: "Sales & Payout" },
     { key: "profile", label: "Profile" },
     { key: "faq", label: "FAQ" },
+    { key: "analysis", label: "ROI Analysis" },
   ];
 
   const eventSelector = availableBrands.length > 1 && (
@@ -1079,20 +1144,21 @@ export default function BrandPortal() {
           {tabs.map((tab) => (
             <button
               key={tab.key}
-              onClick={() =>
-                setActiveTab(
-                  tab.key as
-                    | "home"
-                    | "tasks"
-                    | "files"
-                    | "messages"
-                    | "inventory"
-                    | "sales"
-                    | "shipments"
-                    | "profile"
-                    | "faq",
-                )
-              }
+              onClick={() => {
+                const key = tab.key as
+                  | "home"
+                  | "tasks"
+                  | "files"
+                  | "messages"
+                  | "inventory"
+                  | "sales"
+                  | "shipments"
+                  | "profile"
+                  | "faq"
+                  | "analysis";
+                setActiveTab(key);
+                if (key === "analysis") void loadAnalysis();
+              }}
               style={{
                 padding: "0.85rem 1.25rem",
                 background: "transparent",
@@ -2530,6 +2596,144 @@ export default function BrandPortal() {
                         {faq.a}
                       </div>
                     )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* ANALYSIS TAB */}
+          {activeTab === "analysis" && (
+            <div>
+              <div
+                style={{
+                  fontSize: "0.65rem",
+                  color: "#4a5a52",
+                  letterSpacing: "0.15em",
+                  marginBottom: "1rem",
+                }}
+              >
+                ROI ANALYSIS — PER EVENT
+              </div>
+              <p style={{ fontSize: "0.82rem", color: "#4a5a52", marginBottom: "1.25rem" }}>
+                See how each event performed. Shipping costs are pulled from invoices you upload on the Shipments tab.
+              </p>
+              {analysisLoading ? (
+                <div style={{ textAlign: "center" as const, padding: "2rem", color: "#4a5a52", fontSize: "0.85rem" }}>
+                  Loading analysis…
+                </div>
+              ) : analysisData.length === 0 ? (
+                <div style={{ textAlign: "center" as const, padding: "2rem", color: "#4a5a52", fontSize: "0.85rem" }}>
+                  No event data yet.
+                </div>
+              ) : (
+                analysisData.map((row) => (
+                  <div
+                    key={row.event}
+                    style={{
+                      background: "#fff",
+                      borderRadius: "14px",
+                      padding: "1.25rem",
+                      border: "1px solid #e4ebe6",
+                      marginBottom: "1rem",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "0.95rem",
+                        color: "#1B3A2D",
+                        fontWeight: 600,
+                        marginBottom: "1rem",
+                      }}
+                    >
+                      {row.eventLabel}
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+                        gap: "10px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      {[
+                        { label: "REVENUE", value: formatCurrency(row.revenue), sub: "Gross sales" },
+                        { label: "PAYOUT", value: formatCurrency(row.payout), sub: "After fees & commission" },
+                        { label: "PARTICIPATION FEE", value: formatCurrency(row.feeOwed), sub: "Paid to organizer" },
+                        { label: "SHIPPING COST", value: formatCurrency(row.shippingCost), sub: "From invoices" },
+                      ].map(({ label, value, sub }) => (
+                        <div
+                          key={label}
+                          style={{
+                            background: "#f8faf8",
+                            borderRadius: "10px",
+                            padding: "10px 12px",
+                          }}
+                        >
+                          <div style={{ fontSize: "0.6rem", color: "#4a5a52", letterSpacing: "0.1em", marginBottom: "4px" }}>
+                            {label}
+                          </div>
+                          <div style={{ fontSize: "1rem", color: "#1B3A2D", fontWeight: 600 }}>
+                            {value}
+                          </div>
+                          <div style={{ fontSize: "0.68rem", color: "#4a5a52" }}>{sub}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "10px",
+                        flexWrap: "wrap" as const,
+                      }}
+                    >
+                      <div
+                        style={{
+                          flex: 1,
+                          minWidth: "120px",
+                          background: row.netProfit >= 0 ? "#e8f5ed" : "#fdf0ee",
+                          borderRadius: "10px",
+                          padding: "10px 12px",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.6rem", color: "#4a5a52", letterSpacing: "0.1em", marginBottom: "4px" }}>
+                          NET PROFIT
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "1.1rem",
+                            fontWeight: 700,
+                            color: row.netProfit >= 0 ? "#1B6B3A" : "#c0392b",
+                          }}
+                        >
+                          {formatCurrency(row.netProfit)}
+                        </div>
+                        <div style={{ fontSize: "0.68rem", color: "#4a5a52" }}>Payout − fee − shipping</div>
+                      </div>
+                      <div
+                        style={{
+                          flex: 1,
+                          minWidth: "120px",
+                          background: row.roi === null ? "#f8faf8" : row.roi >= 0 ? "#e8f5ed" : "#fdf0ee",
+                          borderRadius: "10px",
+                          padding: "10px 12px",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.6rem", color: "#4a5a52", letterSpacing: "0.1em", marginBottom: "4px" }}>
+                          ROI
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "1.1rem",
+                            fontWeight: 700,
+                            color: row.roi === null ? "#4a5a52" : row.roi >= 0 ? "#1B6B3A" : "#c0392b",
+                          }}
+                        >
+                          {row.roi === null ? "—" : `${row.roi >= 0 ? "+" : ""}${row.roi.toFixed(1)}%`}
+                        </div>
+                        <div style={{ fontSize: "0.68rem", color: "#4a5a52" }}>Net profit ÷ (fee + shipping)</div>
+                      </div>
+                    </div>
                   </div>
                 ))
               )}
