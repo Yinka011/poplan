@@ -159,8 +159,25 @@ export default function EventsTablePage({ kind, showArchived = false }: { kind: 
 
   return (
     <DashboardShell hideSideNav>
-      <Link href="/organizer/events" className="mb-4 inline-block text-sm text-[#4a5a52]">← Back to events</Link>
-      <h1 className="mb-5 text-2xl font-normal text-[#1B3A2D]">{isMine ? (showArchived ? "Past events" : "My events") : "Events I am planning"}</h1>
+      <h1 className="mb-4 text-2xl font-normal text-[#1B3A2D]">{isMine ? "Events" : "Events I am planning"}</h1>
+      {isMine && (
+        <div className="mb-5 flex gap-0 border-b border-[#e4ebe6]">
+          <Link
+            href="/organizer/events"
+            className="px-4 py-2 text-sm"
+            style={{ color: !showArchived ? "#1B3A2D" : "#4a5a52", borderBottom: !showArchived ? "2px solid #1B3A2D" : "2px solid transparent", textDecoration: "none", fontWeight: !showArchived ? 600 : 400 }}
+          >
+            My events
+          </Link>
+          <Link
+            href="/organizer/past-events"
+            className="px-4 py-2 text-sm"
+            style={{ color: showArchived ? "#1B3A2D" : "#4a5a52", borderBottom: showArchived ? "2px solid #1B3A2D" : "2px solid transparent", textDecoration: "none", fontWeight: showArchived ? 600 : 400 }}
+          >
+            Past events
+          </Link>
+        </div>
+      )}
       <LoadingView loading={loading} error={error} onRetry={() => { void load(); }} customLoader={<TableSkeleton />}>
         {action && <div role="status" className="mb-3 text-sm text-[#4a5a52]">{action.startsWith("invite-") ? "Sending invitation..." : "Saving changes..."}</div>}
         <div className="overflow-x-auto rounded-xl border border-[#e4ebe6] bg-white">
