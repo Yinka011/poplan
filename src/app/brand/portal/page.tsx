@@ -700,9 +700,13 @@ export default function BrandPortal() {
     if (!brandEmail || availableBrands.length === 0) return;
     setAnalysisLoading(true);
     try {
-      const events = [...new Set(availableBrands.map((b) => b.event))];
+      // Deduplicate: one record per event, picking the one with payout data
+      const eventMap = new Map<string, Brand>();
+      for (const b of availableBrands) {
+        if (!eventMap.has(b.event)) eventMap.set(b.event, b);
+      }
       const rows: typeof analysisData = [];
-      for (const evt of events) {
+      for (const [evt, brandRecord] of eventMap) {
         const [payoutRes, invoiceRes] = await Promise.all([
           supabase
             .from("event_payouts")
@@ -716,12 +720,11 @@ export default function BrandPortal() {
             .eq("brand_email", brandEmail)
             .eq("event", evt),
         ]);
-        const brandRecord = availableBrands.find((b) => b.event === evt);
         const revenue = Number(payoutRes.data?.total_revenue ?? 0);
         const payout = Number(payoutRes.data?.payout_amount ?? 0);
         const feeOwed = Number(brandRecord?.fee_owed ?? 0);
         const shippingCost = (invoiceRes.data ?? []).reduce(
-          (sum, inv) => sum + Number(inv.amount ?? 0),
+          (sum: number, inv: { amount?: number }) => sum + Number(inv.amount ?? 0),
           0,
         );
         const netProfit = payout - feeOwed - shippingCost;
