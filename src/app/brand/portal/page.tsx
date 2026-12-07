@@ -697,51 +697,43 @@ export default function BrandPortal() {
   };
 
   const loadAnalysis = async () => {
-    if (!brandEmail || availableBrands.length === 0) return;
+    if (!brandEmail || !brand) return;
     setAnalysisLoading(true);
     try {
-      // Deduplicate: one record per event, picking the one with payout data
-      const eventMap = new Map<string, Brand>();
-      for (const b of availableBrands) {
-        if (!eventMap.has(b.event)) eventMap.set(b.event, b);
-      }
-      const rows: typeof analysisData = [];
-      for (const [evt, brandRecord] of eventMap) {
-        const [payoutRes, invoiceRes] = await Promise.all([
-          supabase
-            .from("event_payouts")
-            .select("total_revenue, payout_amount")
-            .eq("brand_email", brandEmail)
-            .eq("event", evt)
-            .maybeSingle(),
-          supabase
-            .from("brand_shipment_invoices")
-            .select("amount")
-            .eq("brand_email", brandEmail)
-            .eq("event", evt),
-        ]);
-        const revenue = Number(payoutRes.data?.total_revenue ?? 0);
-        const payout = Number(payoutRes.data?.payout_amount ?? 0);
-        const feeOwed = Number(brandRecord?.fee_owed ?? 0);
-        const shippingCost = (invoiceRes.data ?? []).reduce(
-          (sum: number, inv: { amount?: number }) => sum + Number(inv.amount ?? 0),
-          0,
-        );
-        const netProfit = payout - feeOwed - shippingCost;
-        const totalCost = feeOwed + shippingCost;
-        const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : null;
-        rows.push({
-          event: evt,
-          eventLabel: prettifyEventLabel(evt),
-          revenue,
-          payout,
-          feeOwed,
-          shippingCost,
-          netProfit,
-          roi,
-        });
-      }
-      setAnalysisData(rows);
+      const evt = brand.event;
+      const [payoutRes, invoiceRes] = await Promise.all([
+        supabase
+          .from("event_payouts")
+          .select("total_revenue, payout_amount")
+          .eq("brand_email", brandEmail)
+          .eq("event", evt)
+          .maybeSingle(),
+        supabase
+          .from("brand_shipment_invoices")
+          .select("amount")
+          .eq("brand_email", brandEmail)
+          .eq("event", evt),
+      ]);
+      const revenue = Number(payoutRes.data?.total_revenue ?? 0);
+      const payout = Number(payoutRes.data?.payout_amount ?? 0);
+      const feeOwed = Number(brand.fee_owed ?? 0);
+      const shippingCost = (invoiceRes.data ?? []).reduce(
+        (sum: number, inv: { amount?: number }) => sum + Number(inv.amount ?? 0),
+        0,
+      );
+      const netProfit = payout - feeOwed - shippingCost;
+      const totalCost = feeOwed + shippingCost;
+      const roi = totalCost > 0 ? (netProfit / totalCost) * 100 : null;
+      setAnalysisData([{
+        event: evt,
+        eventLabel: prettifyEventLabel(evt),
+        revenue,
+        payout,
+        feeOwed,
+        shippingCost,
+        netProfit,
+        roi,
+      }]);
     } catch (error) {
       console.error("Could not load analysis:", error);
     } finally {
