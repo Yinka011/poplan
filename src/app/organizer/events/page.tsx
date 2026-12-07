@@ -371,20 +371,18 @@ export default function EventsPage() {
   };
 
   const archiveEvent = async (id: number) => {
-    if (
-      !confirm(
-        "Archive this event? It will be read-only and moved to your archive.",
-      )
-    )
-      return;
+    const event = myEvents.find((e) => e.id === id);
+    const newArchived = !event?.archived;
+    const message = newArchived
+      ? "Archive this event? It will move to Past Events."
+      : "Unarchive this event? It will move back to My Events.";
+    if (!confirm(message)) return;
     await supabase
       .from("events")
-      .update({ archived: true, status: "Completed" })
+      .update({ archived: newArchived })
       .eq("id", id);
     setMyEvents((prev) =>
-      prev.map((e) =>
-        e.id === id ? { ...e, archived: true, status: "Completed" } : e,
-      ),
+      prev.map((e) => (e.id === id ? { ...e, archived: newArchived } : e)),
     );
   };
 
@@ -1172,7 +1170,7 @@ export default function EventsPage() {
                         >
                           View dashboard →
                         </Link>
-                        {/* {!event.archived && (
+                        <div style={{ display: "flex", gap: "6px" }}>
                           <button
                             onClick={() => archiveEvent(event.id)}
                             style={{
@@ -1185,16 +1183,23 @@ export default function EventsPage() {
                               color: "#4a5a52",
                             }}
                           >
-                            Archive
+                            {event.archived ? "Unarchive" : "Archive"}
                           </button>
-                        )} */}
-                        {event.archived && (
-                          <span
-                            style={{ fontSize: "0.72rem", color: "#4a5a52" }}
+                          <button
+                            onClick={() => deleteEvent(event.id)}
+                            style={{
+                              fontSize: "0.72rem",
+                              padding: "3px 10px",
+                              background: "transparent",
+                              border: "1px solid #fca5a5",
+                              borderRadius: "6px",
+                              cursor: "pointer",
+                              color: "#b91c1c",
+                            }}
                           >
-                            📦 Archived
-                          </span>
-                        )}
+                            Delete
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
