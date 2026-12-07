@@ -117,3 +117,200 @@ export async function POST(request: Request) {
     end_time: endAt,
     location_id: locationId,
   }), {
+    headers: {
+      "Authorization": `Bearer ${accessToken}`,
+      "Square-Version": "2024-01-18",
+    },
+  });
+  const refundsData = await refundsResponse.json();
+  if (!refundsResponse.ok) {
+    console.error("Could not fetch Square refunds:", refundsData.errors);
+    return NextResponse.json({ error: "Could not fetch Square refunds. No sales were processed.", orders: squareOrders }, { status: 502 });
+  }
+  // Build a set of refunded order IDs for quick lookup
+  const refundedOrderIds = new Set<string>(
+    (refundsData.refunds || []).map((r: { order_id: string }) => r.order_id)
+  );
+
+  const { data: eventBrands, error: brandsError } = await supabase
+    .from("brands")
+    .select("name, email")
+    .eq("event", event)
+    .eq("organizer_email", organizer_email);
+  if (brandsError) {
+    console.error("Could not load event brands for Square sync:", brandsError);
+    return NextResponse.json({ error: "Could not load event brands. No sales were processed.", orders: squareOrders }, { status: 500 });
+  }
+
+  const catalogIds = orders.flatMap((order) =>
+    (order.line_items ?? []).flatMap((item) => item.catalog_object_id ? [item.catalog_object_id] : []),
+  );
+  let catalog: Awaited<ReturnType<typeof fetchSquareCatalog>>;
+  try {
+    catalog = await fetchSquareCatalog(catalogIds, accessToken);
+  } catch (error) {
+    console.error("Could not load Square catalog:", error);
+    return NextResponse.json({ error: "Could not load the Square catalog. No sales were processed.", orders: squareOrders }, { status: 502 });
+  }
+  squareOrders = orderDiagnostics(orders, catalog);
+
+  let salesInserted = 0;
+  const skipped: SkippedSale[] = [];
+  const brandTaxMap: Record<string, number> = {};
+
+  for (const order of orders) {
+    // Skip entire order if it was refunded
+    if (refundedOrderIds.has(order.id)) {
+      skipped.push({ order_id: order.id, reason: "Order has a refund." });
+      continue;
+    }
+
+    const orderDate = order.created_at?.split("T")[0] || new Date().toISOString().split("T")[0];
+    const lineItems = order.line_items || [];
+    if (!lineItems.length) {
+      skipped.push({ order_id: order.id, reason: "Order has no line items." });
+      continue;
+    }
+
+    for (const lineItem of lineItems) {
+      const skippedItem = {
+        order_id: order.id,
+        line_item_id: lineItem.uid,
+        item_name: lineItem.name || "",
+        variation_name: lineItem.variation_name || "",
+      };
+      const quantity = parseInt(lineItem.quantity || "1");
+      const unitPrice = Number(lineItem.base_price_money?.amount || 0) / 100;
+      const grossSales = Number(lineItem.gross_sales_money?.amount || 0) / 100;
+      if (grossSales === 0) {
+        skipped.push({ ...skippedItem, reason: "Line item gross sales are missing or zero." });
+        continue;
+      }
+
+      const totalRevenue = grossSales || (unitPrice * quantity);
+      const itemName = lineItem.name || "";
+
+      const variationName = lineItem.variation_name || "";
+      if (!lineItem.catalog_object_id) {
+        skipped.push({ ...skippedItem, reason: "Line item has no Square catalog object ID." });
+        continue;
+      }
+      const categoryNames = squareCategoryNames(catalog, lineItem.catalog_object_id);
+      if (categoryNames === null) {
+        skipped.push({ ...skippedItem, reason: "Square catalog item or category details could not be resolved." });
+        continue;
+      }
+      if (categoryNames.length === 0) {
+        skipped.push({ ...skippedItem, reason: "Square catalog item has no categories." });
+        continue;
+      }
+      const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+      const categoryBrands = categoryNames.map((name) => normalize(name.replace(/^\s*[a-z]\s*-\s*/i, "")));
+      const matchingBrands = (eventBrands ?? []).filter((brand) =>
+        typeof brand.name === "string" && categoryBrands.includes(normalize(brand.name)),
+      );
+      const identities = new Map(matchingBrands.map((brand) => [
+        `${normalize(brand.name)}\u0000${typeof brand.email === "string" ? normalize(brand.email) : ""}`,
+        brand,
+      ]));
+      if (identities.size > 1) {
+        skipped.push({ ...skippedItem, reason: `Square categories match multiple event brands: ${categoryNames.join(", ")}.` });
+        continue;
+      }
+      if (identities.size === 0) {
+        skipped.push({ ...skippedItem, reason: `No event brand matched Square categories: ${categoryNames.join(", ")}.` });
+        continue;
+      }
+      const matched = [...identities.values()][0];
+      if (typeof matched.email !== "string" || !matched.email.trim()) {
+        skipped.push({ ...skippedItem, reason: `Event brand "${matched.name}" has no email.` });
+        continue;
+      }
+      const brandName: string = matched.name;
+      const brandEmail: string = matched.email;
+      const parts = itemName.split(" — ");
+      const productName = parts.length > 1 && normalize(parts[0]) === normalize(brandName)
+        ? parts.slice(1).join(" — ").trim() || itemName
+        : itemName;
+
+      const lineItemTax = Number(lineItem.total_tax_money?.amount || 0) / 100;
+      brandTaxMap[brandEmail] = (brandTaxMap[brandEmail] || 0) + lineItemTax;
+
+      const normalizedProduct = productName.trim().toLowerCase();
+      const { data: existing, error: existingError } = await supabase
+        .from("brand_sales")
+        .select("id")
+        .eq("square_order_id", order.id)
+        .eq("brand_email", brandEmail)
+        .ilike("product_name", normalizedProduct)
+        .maybeSingle();
+
+      if (existingError) {
+        console.error("Could not check existing Square sale:", existingError);
+        return NextResponse.json({ error: "Could not check for an existing sale. Sync stopped; some sales may already have been inserted.", failed_item: skippedItem, sales_inserted: salesInserted, skipped, orders: squareOrders }, { status: 500 });
+      }
+      if (existing) {
+        skipped.push({ ...skippedItem, reason: "A sale for this order, brand, and product already exists." });
+        continue;
+      }
+
+      const { error: insertError } = await supabase.from("brand_sales").insert({
+        event,
+        brand_email: brandEmail,
+        brand_name: brandName,
+        product_name: productName.trim(),
+        variation_name: variationName,
+        quantity_sold: quantity,
+        unit_price: unitPrice,
+        total_revenue: totalRevenue,
+        sale_date: orderDate,
+        square_order_id: order.id,
+        organizer_email,
+      });
+
+      if (insertError) {
+        console.error("Could not insert Square sale:", insertError);
+        return NextResponse.json({ error: "Could not insert a sale. Sync stopped; some sales may already have been inserted.", failed_item: skippedItem, sales_inserted: salesInserted, skipped, orders: squareOrders }, { status: 500 });
+      }
+      salesInserted++;
+    }
+  }
+
+  const { data: allBrands } = await supabase
+    .from("brand_sales")
+    .select("brand_email, brand_name, total_revenue")
+    .eq("event", event);
+
+  if (allBrands) {
+    const brandTotals: Record<string, { email: string; name: string; revenue: number }> = {};
+    allBrands.forEach(sale => {
+      if (!brandTotals[sale.brand_email]) {
+        brandTotals[sale.brand_email] = { email: sale.brand_email, name: sale.brand_name, revenue: 0 };
+      }
+      brandTotals[sale.brand_email].revenue += Number(sale.total_revenue);
+    });
+
+    for (const [email, data] of Object.entries(brandTotals)) {
+      const netSales = data.revenue;
+      const tax = brandTaxMap[email] || 0;
+      const processingFee = 0.0271 * (netSales + tax);
+      const commissionAmount = (netSales - processingFee) * 0.20;
+      const payoutAmount = netSales - processingFee - commissionAmount;
+
+      await supabase.from("event_payouts").delete().eq("event", event).eq("brand_email", email);
+      await supabase.from("event_payouts").insert({
+        event,
+        brand_email: email,
+        brand_name: data.name,
+        total_revenue: netSales,
+        commission_rate: 20,
+        commission_amount: Math.round(commissionAmount * 100) / 100,
+        payout_amount: Math.round(payoutAmount * 100) / 100,
+        payout_status: "pending",
+        organizer_email,
+      });
+    }
+  }
+
+  return NextResponse.json({ success: true, orders_processed: orders.length, sales_inserted: salesInserted, skipped, orders: squareOrders });
+}
