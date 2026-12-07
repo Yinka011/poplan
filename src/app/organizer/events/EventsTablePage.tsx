@@ -143,7 +143,10 @@ export default function EventsTablePage({ kind, showArchived = false }: { kind: 
   const toggleArchive = async (event: MyEvent) => {
     const newArchived = !event.archived;
     const label = newArchived ? "Archive" : "Unarchive";
-    if (!confirm(`${label} "${event.name}"?`)) return;
+    const message = newArchived
+      ? `Archive "${event.name}"? It will move to Past Events.`
+      : `Unarchive "${event.name}"? It will move back to My Events.`;
+    if (!confirm(message)) return;
     await runAction(`archive-${event.id}`, `Could not ${label.toLowerCase()} event. Please try again.`, async () => {
       const { error: updateError } = await supabase.from("events")
         .update({ archived: newArchived })
@@ -152,6 +155,18 @@ export default function EventsTablePage({ kind, showArchived = false }: { kind: 
         .select("id").single();
       if (updateError) throw updateError;
       setEvents(previous => previous.map(item => item.id === event.id ? { ...item, archived: newArchived } : item));
+    });
+  };
+
+  const deleteEvent = async (event: MyEvent) => {
+    if (!confirm(`Permanently delete "${event.name}"? This cannot be undone.`)) return;
+    await runAction(`delete-${event.id}`, "Could not delete event. Please try again.", async () => {
+      const { error: deleteError } = await supabase.from("events")
+        .delete()
+        .eq("id", event.id)
+        .eq("organizer_email", email);
+      if (deleteError) throw deleteError;
+      setEvents(previous => previous.filter(item => item.id !== event.id));
     });
   };
 
@@ -216,6 +231,9 @@ export default function EventsTablePage({ kind, showArchived = false }: { kind: 
                       <Link className="text-[#4a5a52] underline self-center" href={`/organizer/events/${event.slug}`}>View →</Link>
                       <button className={buttonClass} disabled={action !== null} onClick={() => toggleArchive(event)}>
                         {action === `archive-${event.id}` ? "Saving..." : (event.archived ? "Unarchive" : "Archive")}
+                      </button>
+                      <button className={buttonClass} disabled={action !== null} onClick={() => deleteEvent(event)} style={{ color: "#b91c1c", borderColor: "#fca5a5" }}>
+                        {action === `delete-${event.id}` ? "Deleting..." : "Delete"}
                       </button>
                     </div>
                   </td>
