@@ -5,6 +5,7 @@ import Link from "next/link";
 export default function WaitlistPage() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [ig, setIg] = useState("");
   const [role, setRole] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -17,9 +18,10 @@ export default function WaitlistPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        to: "olaniyanyin@gmail.com",
+        to: "hellonalpop@gmail.com",
+        reply_to: email,
         subject: `New waitlist request from ${name}`,
-        html: `<p><strong>Name:</strong> ${name}</p><p><strong>Email:</strong> ${email}</p><p><strong>Role:</strong> ${role}</p>`,
+        html: `<p><strong>Name:</strong> ${name}</p><p><strong>Email:</strong> ${email}</p><p><strong>Instagram:</strong> ${ig || "—"}</p><p><strong>Role:</strong> ${role}</p>`,
       }),
     });
 
@@ -86,6 +88,11 @@ export default function WaitlistPage() {
                 <div>
                   <div style={{ fontSize: "0.72rem", color: "#4a5a52", letterSpacing: "0.08em", marginBottom: "5px" }}>EMAIL</div>
                   <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="your@email.com" required style={{ width: "100%", padding: "12px 14px", border: "1px solid #e4ebe6", borderRadius: "10px", fontSize: "0.95rem",  background: "#fff", boxSizing: "border-box" as const, outline: "none" }} />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: "0.72rem", color: "#4a5a52", letterSpacing: "0.08em", marginBottom: "5px" }}>INSTAGRAM HANDLE (OPTIONAL)</div>
+                  <input type="text" value={ig} onChange={e => setIg(e.target.value)} placeholder="@yourhandle" style={{ width: "100%", padding: "12px 14px", border: "1px solid #e4ebe6", borderRadius: "10px", fontSize: "0.95rem",  background: "#fff", boxSizing: "border-box" as const, outline: "none" }} />
                 </div>
 
                 <div>

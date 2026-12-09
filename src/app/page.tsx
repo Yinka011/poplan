@@ -15,7 +15,9 @@ type OpenEvent = {
 };
 
 export default function LandingPage() {
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [igHandle, setIgHandle] = useState("");
   const [role, setRole] = useState("organizer");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -31,16 +33,32 @@ export default function LandingPage() {
   }, []);
 
   const handleWaitlist = async () => {
-    if (!email.trim()) return;
+    if (!name.trim() || !email.trim()) return;
     setSubmitting(true);
-    try { await supabase.from("waitlist").insert({ email, role }); } catch(e) {}
+    const handle = igHandle.trim().replace(/^@+/, "");
+    const roleLabel = role === "brand" ? "Brand" : role === "brand_organizer" ? "Brand Organizer" : "Organizer";
+    const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const { error: saveError } = await supabase.from("waitlist").insert({ name: name.trim(), email: email.trim(), ig_handle: handle || null, role });
+    if (saveError) console.error("Could not save waitlist signup:", saveError);
+    // Notify the Nalpop inbox. Sent even if the database save fails so no signup is lost.
     await fetch("/api/send-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        to: email,
+        to: "hellonalpop@gmail.com",
+        reply_to: email.trim(),
+        subject: `New waitlist signup: ${name.trim()} (${roleLabel})`,
+        html: `<div style="font-family:Georgia,serif;max-width:500px;padding:1rem"><h2 style="color:#1B3A2D">New waitlist signup</h2><p><strong>Name:</strong> ${esc(name.trim())}</p><p><strong>Email:</strong> ${esc(email.trim())}</p><p><strong>Instagram:</strong> ${handle ? "@" + esc(handle) : "—"}</p><p><strong>Role:</strong> ${roleLabel}</p></div>`
+      })
+    }).catch(() => {});
+    // Confirmation to the person who signed up
+    await fetch("/api/send-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: email.trim(),
         subject: "You are on the Nalpop waitlist",
-        html: `<div style="font-family:Georgia,serif;max-width:500px;margin:0 auto;padding:2rem"><h2 style="color:#1B3A2D">You are in.</h2><p style="color:#4a5a52">We will reach out when Nalpop opens for ${role === "brand" ? "brands" : role === "brand_organizer" ? "brand organizers" : "organizers"} in your area.</p><p style="color:#4a5a52">— The Nalpop team</p></div>`
+        html: `<div style="font-family:Georgia,serif;max-width:500px;margin:0 auto;padding:2rem"><h2 style="color:#1B3A2D">You are in, ${esc(name.trim().split(" ")[0])}.</h2><p style="color:#4a5a52">We will reach out when Nalpop opens for ${role === "brand" ? "brands" : role === "brand_organizer" ? "brand organizers" : "organizers"} in your area.</p><p style="color:#4a5a52">— The Nalpop team</p></div>`
       })
     }).catch(() => {});
     setSubmitting(false);
@@ -140,6 +158,36 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* WAITLIST */}
+      <section id="waitlist" className="scroll-mt-[60px] px-4 py-16 sm:px-8 sm:py-24" style={{ background: "#f8faf8" }}>
+        <div style={{ maxWidth: "560px", margin: "0 auto", textAlign: "center" as const }}>
+          <div style={{ fontSize: "0.72rem", letterSpacing: "0.2em", color: "#4a7c59", marginBottom: "1rem" }}>GET EARLY ACCESS</div>
+          <h2 style={{ fontSize: "clamp(1.8rem, 3vw, 2.8rem)", fontWeight: "normal", color: "#1B3A2D", lineHeight: 1.2, marginBottom: "1rem" }}>Built for the culture. Join the waitlist.</h2>
+          <p style={{ fontSize: "0.95rem", color: "#4a5a52", lineHeight: 1.8, marginBottom: "2.5rem" }}>We are onboarding organizers, brands and brand managers. Be first to know when we open in your city.</p>
+          {submitted ? (
+            <div style={{ background: "#4a7c5922", borderRadius: "12px", padding: "2rem", border: "1px solid #4a7c5944" }}>
+              <div style={{ fontSize: "1.5rem", color: "#4a7c59", marginBottom: "0.5rem" }}>✓</div>
+              <div style={{ fontSize: "0.95rem", color: "#1B3A2D" }}>You are on the list.</div>
+              <div style={{ fontSize: "0.82rem", color: "#4a5a52", marginTop: "4px" }}>We will be in touch.</div>
+            </div>
+          ) : (
+            <div className="p-4 sm:p-8" style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e4ebe6" }}>
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-3" style={{ marginBottom: "12px", background: "#f8faf8", borderRadius: "8px", padding: "4px" }}>
+                {[["organizer", "Organizer"], ["brand", "Brand"], ["brand_organizer", "Brand Organizer"]].map(([val, label]) => (
+                  <button key={val} onClick={() => setRole(val)} style={{ flex: 1, padding: "8px", background: role === val ? "#1B3A2D" : "transparent", color: role === val ? "#fff" : "#4a5a52", border: "none", borderRadius: "6px", fontSize: "0.78rem", cursor: "pointer" }}>{label}</button>
+                ))}
+              </div>
+              <input type="text" placeholder="Name or brand name" value={name} onChange={e => setName(e.target.value)} style={{ width: "100%", padding: "12px", border: "1px solid #e4ebe6", borderRadius: "10px", fontSize: "0.9rem", boxSizing: "border-box" as const, marginBottom: "10px", outline: "none" }} />
+              <input type="email" placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} style={{ width: "100%", padding: "12px", border: "1px solid #e4ebe6", borderRadius: "10px", fontSize: "0.9rem", boxSizing: "border-box" as const, marginBottom: "10px", outline: "none" }} />
+              <input type="text" placeholder="Instagram handle (optional) e.g. @nalpop" value={igHandle} onChange={e => setIgHandle(e.target.value)} onKeyDown={e => e.key === "Enter" && handleWaitlist()} style={{ width: "100%", padding: "12px", border: "1px solid #e4ebe6", borderRadius: "10px", fontSize: "0.9rem", boxSizing: "border-box" as const, marginBottom: "10px", outline: "none" }} />
+              <button onClick={handleWaitlist} disabled={submitting || !name.trim() || !email.trim()} style={{ width: "100%", padding: "12px", background: "#1B3A2D", color: "#fff", border: "none", borderRadius: "10px", fontSize: "0.9rem", cursor: "pointer" }}>
+                {submitting ? "Joining..." : "Join the waitlist →"}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -423,34 +471,6 @@ export default function LandingPage() {
           </div>
         </section>
       )}
-
-      {/* WAITLIST */}
-      <section id="waitlist" className="scroll-mt-[60px] px-4 py-16 sm:px-8 sm:py-24" style={{ background: "#f8faf8" }}>
-        <div style={{ maxWidth: "560px", margin: "0 auto", textAlign: "center" as const }}>
-          <div style={{ fontSize: "0.72rem", letterSpacing: "0.2em", color: "#4a7c59", marginBottom: "1rem" }}>GET EARLY ACCESS</div>
-          <h2 style={{ fontSize: "clamp(1.8rem, 3vw, 2.8rem)", fontWeight: "normal", color: "#1B3A2D", lineHeight: 1.2, marginBottom: "1rem" }}>Built for the culture. Join the waitlist.</h2>
-          <p style={{ fontSize: "0.95rem", color: "#4a5a52", lineHeight: 1.8, marginBottom: "2.5rem" }}>We are onboarding organizers, brands and brand managers. Be first to know when we open in your city.</p>
-          {submitted ? (
-            <div style={{ background: "#4a7c5922", borderRadius: "12px", padding: "2rem", border: "1px solid #4a7c5944" }}>
-              <div style={{ fontSize: "1.5rem", color: "#4a7c59", marginBottom: "0.5rem" }}>✓</div>
-              <div style={{ fontSize: "0.95rem", color: "#1B3A2D" }}>You are on the list.</div>
-              <div style={{ fontSize: "0.82rem", color: "#4a5a52", marginTop: "4px" }}>We will be in touch.</div>
-            </div>
-          ) : (
-            <div className="p-4 sm:p-8" style={{ background: "#fff", borderRadius: "16px", border: "1px solid #e4ebe6" }}>
-              <div className="grid grid-cols-1 gap-1 sm:grid-cols-3" style={{ marginBottom: "12px", background: "#f8faf8", borderRadius: "8px", padding: "4px" }}>
-                {[["organizer", "Organizer"], ["brand", "Brand"], ["brand_organizer", "Brand Organizer"]].map(([val, label]) => (
-                  <button key={val} onClick={() => setRole(val)} style={{ flex: 1, padding: "8px", background: role === val ? "#1B3A2D" : "transparent", color: role === val ? "#fff" : "#4a5a52", border: "none", borderRadius: "6px", fontSize: "0.78rem", cursor: "pointer" }}>{label}</button>
-                ))}
-              </div>
-              <input type="email" placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === "Enter" && handleWaitlist()} style={{ width: "100%", padding: "12px", border: "1px solid #e4ebe6", borderRadius: "10px", fontSize: "0.9rem",  boxSizing: "border-box" as const, marginBottom: "10px", outline: "none" }} />
-              <button onClick={handleWaitlist} disabled={submitting || !email.trim()} style={{ width: "100%", padding: "12px", background: "#1B3A2D", color: "#fff", border: "none", borderRadius: "10px", fontSize: "0.9rem", cursor: "pointer" }}>
-                {submitting ? "Joining..." : "Join the waitlist →"}
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
 
       {/* FOOTER */}
       <footer style={{ padding: "2rem", background: "#1B3A2D", display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "space-between", alignItems: "center" }}>

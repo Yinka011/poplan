@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
-  const { to, subject, html } = await request.json();
+  const { to, subject, html, reply_to } = await request.json();
   
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "No API key" }, { status: 500 });
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       to: valid,
       subject,
       html,
+      ...(typeof reply_to === "string" && reply_to.includes("@") ? { reply_to } : {}),
     }),
   });
 
