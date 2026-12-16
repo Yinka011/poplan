@@ -3,19 +3,55 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import LoadingView from "@/components/LoadingView";
 import GettingStartedSkeleton from "@/components/dashboard/GettingStartedSkeleton";
+import OnboardingQuestions from "@/components/dashboard/OnboardingQuestions";
+
+const BOOKING_URL =
+  "https://bookings.cloud.microsoft/bookwithme/user/678f24c35a874f6093f909bd0673f41b%40nalpop.com/meetingtype/AdFVaqj2MkW03XakoSxa6Q2?bookingcode=0e0ef585-a7e0-45c9-b412-82e685bce8da&anonymous&ismsaljsauthenabled";
+// Add the welcome video link here once it is recorded. The step stays hidden while this is empty.
+const WELCOME_VIDEO_URL = "";
 
 type Step = {
   key: string;
   title: string;
   desc: string;
   manual?: boolean;
+  href?: string;
+  hrefLabel?: string;
+  form?: boolean;
 };
 
-const STEPS: Step[] = [
+const ALL_STEPS: Step[] = [
+  {
+    key: "watch_video",
+    title: "Watch the welcome video",
+    desc: "A short hello from Yinka and how Nalpop works.",
+    href: WELCOME_VIDEO_URL,
+    hrefLabel: "Watch video",
+    manual: true,
+  },
+  {
+    key: "book_call",
+    title: "Book your 1-hour setup call",
+    desc: "We go through every feature and set up your first event together.",
+    href: BOOKING_URL,
+    hrefLabel: "Book a time",
+    manual: true,
+  },
+  {
+    key: "intake",
+    title: "Answer your onboarding questions",
+    desc: "Ten minutes. Please finish at least 24 hours before your call so we can prepare.",
+    form: true,
+  },
   {
     key: "created_event",
     title: "Create your first event",
     desc: "Add your event name, city and dates. This is the foundation everything else lives under.",
+  },
+  {
+    key: "turn_on_applications",
+    title: "Turn on brand applications",
+    desc: "In your event, open Settings, then Event details. Switch on Accept applications and click Save event details. Your event then shows on nalpop.com.",
   },
   {
     key: "added_brand",
@@ -40,6 +76,10 @@ const STEPS: Step[] = [
   },
 ];
 
+const STEPS: Step[] = ALL_STEPS.filter(
+  (s) => s.key !== "watch_video" || !!WELCOME_VIDEO_URL,
+);
+
 export default function GettingStarted({
   myEventsCount,
   onDismiss,
@@ -53,6 +93,7 @@ export default function GettingStarted({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [showIntake, setShowIntake] = useState(false);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
@@ -80,6 +121,23 @@ export default function GettingStarted({
         const checks: Record<string, boolean> = {
           created_event: myEventsCount > 0,
         };
+        // New steps: a missing table or a failed lookup just leaves the step open.
+        const [intakeRes, appsRes] = await Promise.all([
+          supabase
+            .from("organizer_intake")
+            .select("id")
+            .eq("organizer_email", user.email)
+            .limit(1),
+          supabase
+            .from("events")
+            .select("slug")
+            .eq("organizer_email", user.email)
+            .eq("applications_open", true)
+            .limit(1),
+        ]);
+        checks.intake = !intakeRes.error && (intakeRes.data?.length || 0) > 0;
+        checks.turn_on_applications =
+          !appsRes.error && (appsRes.data?.length || 0) > 0;
 
         const [progress] = await Promise.all([
           checks.created_event
@@ -116,7 +174,9 @@ export default function GettingStarted({
         }
 
         if (!active) return;
-        if (profileRes?.getting_started?.sent_invite) checks.sent_invite = true;
+        for (const flag of ["sent_invite", "watch_video", "book_call", "intake"]) {
+          if (profileRes?.getting_started?.[flag]) checks[flag] = true;
+        }
         if (profileRes?.getting_started?.dismissed) {
           setDismissed(true);
           onDismissRef.current();
@@ -260,6 +320,7 @@ export default function GettingStarted({
         <div style={{ padding: "0.5rem 1.5rem 1rem" }}>
           {STEPS.map((step, i) => {
             const done = !!completed[step.key];
+            if (done) return null;
             return (
               <div
                 key={step.key}
@@ -321,6 +382,44 @@ export default function GettingStarted({
                   >
                     {step.desc}
                   </div>
+                  {step.href && (
+                    <a
+                      href={step.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-block",
+                        marginTop: "8px",
+                        marginRight: "8px",
+                        fontSize: "0.75rem",
+                        padding: "5px 14px",
+                        background: "#1B3A2D",
+                        color: "#E8C97A",
+                        borderRadius: "999px",
+                        textDecoration: "none",
+                      }}
+                    >
+                      {step.hrefLabel}
+                    </a>
+                  )}
+                  {step.form && (
+                    <button
+                      onClick={() => setShowIntake(true)}
+                      style={{
+                        marginTop: "8px",
+                        marginRight: "8px",
+                        fontSize: "0.75rem",
+                        padding: "5px 14px",
+                        background: "#1B3A2D",
+                        color: "#E8C97A",
+                        border: "none",
+                        borderRadius: "999px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Answer the questions
+                    </button>
+                  )}
                   {step.manual && !done && (
                     <button
                       onClick={() => markStep(step.key)}
@@ -357,6 +456,15 @@ export default function GettingStarted({
           })}
         </div>
       </div>
+      {showIntake && (
+        <OnboardingQuestions
+          onClose={() => setShowIntake(false)}
+          onSubmitted={() => {
+            setShowIntake(false);
+            void markStep("intake");
+          }}
+        />
+      )}
     </LoadingView>
   );
 }
