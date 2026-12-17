@@ -107,6 +107,7 @@ export default function GettingStarted({
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const [showIntake, setShowIntake] = useState(false);
+  const [showDone, setShowDone] = useState(false);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
@@ -495,6 +496,50 @@ export default function GettingStarted({
               </div>
             );
           })}
+          {completedCount > 0 && (
+            <div style={{ marginTop: "10px", borderTop: "1px solid #f0f4f1", paddingTop: "10px" }}>
+              <button
+                onClick={() => setShowDone((v) => !v)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#4a7c59",
+                  fontSize: "0.76rem",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              >
+                {showDone ? "Hide" : "Show"} completed ({completedCount})
+              </button>
+              {showDone &&
+                STEPS.filter((x) => completed[x.key]).map((x) => (
+                  <div
+                    key={x.key}
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      alignItems: "center",
+                      padding: "8px 0",
+                      fontSize: "0.8rem",
+                      color: "#4a5a52",
+                    }}
+                  >
+                    <span style={{ color: "#4a7c59" }}>✓</span>
+                    <span style={{ flex: 1 }}>{x.title}</span>
+                    {x.href && (
+                      <a
+                        href={x.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "#1B3A2D", fontSize: "0.74rem" }}
+                      >
+                        Open again
+                      </a>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
       </div>
       {showIntake && (
