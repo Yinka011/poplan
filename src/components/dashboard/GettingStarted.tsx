@@ -18,69 +18,74 @@ type Step = {
   href?: string;
   hrefLabel?: string;
   form?: boolean;
+  group: string;
 };
+
+const BEFORE = "BEFORE YOUR CALL";
+const ON_CALL = "ON YOUR CALL (WE DO THESE TOGETHER)";
 
 const ALL_STEPS: Step[] = [
   {
-    key: "read_packet",
-    title: "Read your welcome packet",
-    desc: "Five minutes. It explains what happens next and how to set up your first event.",
-    href: "/welcome.html",
-    hrefLabel: "Open the packet",
-    manual: true,
-  },
-  {
     key: "watch_video",
+    group: BEFORE,
     title: "Watch the welcome video",
-    desc: "A short hello from Yinka and how Nalpop works.",
+    desc: "A short hello from Yinka. The packet below the video explains what happens next.",
     href: WELCOME_VIDEO_URL,
     hrefLabel: "Watch video",
     manual: true,
   },
   {
+    key: "intake",
+    group: BEFORE,
+    title: "Answer your questions",
+    desc: "About five minutes. It helps us prepare, so please finish before you book.",
+    form: true,
+  },
+  {
     key: "book_call",
+    group: BEFORE,
     title: "Book your 1-hour setup call",
-    desc: "We go through every feature and set up your first event together.",
+    desc: "Pick a time at least 24 hours from now, so we can read your answers first.",
     href: BOOKING_URL,
     hrefLabel: "Book a time",
     manual: true,
   },
   {
-    key: "intake",
-    title: "Answer your onboarding questions",
-    desc: "Ten minutes. Please finish at least 24 hours before your call so we can prepare.",
-    form: true,
+    key: "created_event",
+    group: ON_CALL,
+    title: "Create your first event",
+    desc: "Name, city and dates. Everything else lives under your event.",
   },
   {
-    key: "created_event",
-    title: "Create your first event",
-    desc: "Add your event name, city and dates. This is the foundation everything else lives under.",
+    key: "set_venue",
+    group: ON_CALL,
+    title: "Add your venue address",
+    desc: "Brands see this in their portal.",
+  },
+  {
+    key: "set_spots",
+    group: ON_CALL,
+    title: "Set how many brand spots you have",
+    desc: "So you can track how many are filled.",
   },
   {
     key: "turn_on_applications",
+    group: ON_CALL,
     title: "Turn on brand applications",
     desc: "In your event, open Settings, then Event details. Switch on Accept applications and click Save event details. Your event then shows on nalpop.com.",
   },
   {
     key: "added_brand",
-    title: "Add a brand",
-    desc: "Go into your event dashboard and add your first brand from the Brands tab.",
+    group: ON_CALL,
+    title: "Add your first brand",
+    desc: "From your event, open the Brands tab and add a brand.",
   },
   {
     key: "sent_invite",
+    group: ON_CALL,
     title: "Send a brand their portal link",
-    desc: "From the Brands tab, copy and send the brand their personal portal link so they can upload products, track tasks and message you.",
+    desc: "From the Brands tab, copy and send the brand their link so they can upload products, track tasks and message you.",
     manual: true,
-  },
-  {
-    key: "set_venue",
-    title: "Set your venue address",
-    desc: "From your event dashboard, add the venue address. Brands will see this in their portal.",
-  },
-  {
-    key: "set_spots",
-    title: "Set how many spots you have",
-    desc: "On your event dashboard, set the total number of brand spots so you can track how many are filled.",
   },
 ];
 
@@ -335,9 +340,27 @@ export default function GettingStarted({
           {STEPS.map((step, i) => {
             const done = !!completed[step.key];
             if (done) return null;
+            const prevVisible = STEPS.slice(0, i).filter(
+              (x) => !completed[x.key],
+            );
+            const showGroup =
+              prevVisible.length === 0 ||
+              prevVisible[prevVisible.length - 1].group !== step.group;
             return (
+              <div key={step.key}>
+                {showGroup && (
+                  <div
+                    style={{
+                      fontSize: "0.65rem",
+                      letterSpacing: "0.12em",
+                      color: "#8A6D2F",
+                      padding: "14px 0 2px",
+                    }}
+                  >
+                    {step.group}
+                  </div>
+                )}
               <div
-                key={step.key}
                 style={{
                   display: "flex",
                   gap: "12px",
@@ -401,6 +424,9 @@ export default function GettingStarted({
                       href={step.href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => {
+                        if (step.manual) void markStep(step.key);
+                      }}
                       style={{
                         display: "inline-block",
                         marginTop: "8px",
@@ -434,7 +460,7 @@ export default function GettingStarted({
                       Answer the questions
                     </button>
                   )}
-                  {step.manual && !done && (
+                  {step.manual && !step.href && !done && (
                     <button
                       onClick={() => markStep(step.key)}
                       style={{
@@ -465,6 +491,7 @@ export default function GettingStarted({
                     {i + 1}/{STEPS.length}
                   </div>
                 )}
+              </div>
               </div>
             );
           })}
