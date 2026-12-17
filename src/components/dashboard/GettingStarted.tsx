@@ -8,7 +8,7 @@ import OnboardingQuestions from "@/components/dashboard/OnboardingQuestions";
 const BOOKING_URL =
   "https://bookings.cloud.microsoft/bookwithme/user/678f24c35a874f6093f909bd0673f41b%40nalpop.com/meetingtype/AdFVaqj2MkW03XakoSxa6Q2?bookingcode=0e0ef585-a7e0-45c9-b412-82e685bce8da&anonymous&ismsaljsauthenabled";
 // Add the welcome video link here once it is recorded. The step stays hidden while this is empty.
-const WELCOME_VIDEO_URL = "";
+const WELCOME_VIDEO_URL = "/welcome.html#video";
 
 type Step = {
   key: string;
@@ -21,6 +21,14 @@ type Step = {
 };
 
 const ALL_STEPS: Step[] = [
+  {
+    key: "read_packet",
+    title: "Read your welcome packet",
+    desc: "Five minutes. It explains what happens next and how to set up your first event.",
+    href: "/welcome.html",
+    hrefLabel: "Open the packet",
+    manual: true,
+  },
   {
     key: "watch_video",
     title: "Watch the welcome video",
@@ -174,7 +182,13 @@ export default function GettingStarted({
         }
 
         if (!active) return;
-        for (const flag of ["sent_invite", "watch_video", "book_call", "intake"]) {
+        for (const flag of [
+          "sent_invite",
+          "read_packet",
+          "watch_video",
+          "book_call",
+          "intake",
+        ]) {
           if (profileRes?.getting_started?.[flag]) checks[flag] = true;
         }
         if (profileRes?.getting_started?.dismissed) {
