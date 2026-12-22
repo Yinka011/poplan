@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import BrandMarquee from "@/components/landing/BrandMarquee";
 
 type OpenEvent = {
   slug: string;
@@ -160,6 +161,8 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      <BrandMarquee />
 
       {/* WAITLIST */}
       <section id="waitlist" className="scroll-mt-[60px] px-4 py-16 sm:px-8 sm:py-24" style={{ background: "#f8faf8" }}>
